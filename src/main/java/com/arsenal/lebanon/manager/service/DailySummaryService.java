@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,9 @@ public class DailySummaryService {
 
     // Any game with a deadline within this many days (inclusive) is flagged as "close"
     private static final int CLOSE_DEADLINE_DAYS = 5;
+
+    // Fixed reference point for the 14-day bi-weekly cycle (a Monday)
+    private static final LocalDate BIWEEKLY_REFERENCE = LocalDate.of(2024, 1, 1);
 
     @Autowired
     private ApplicationRepository applicationRepository;
@@ -56,14 +60,26 @@ public class DailySummaryService {
             }
         }
 
+        // Games auto-closed by yesterday's maintenance run (deadline = yesterday)
+        List<Game> recentlyClosedGames = gameRepository.findGamesClosedOn(today.minusDays(1));
+
+        boolean hasUrgentContent = !closeDeadlineCounts.isEmpty() || !recentlyClosedGames.isEmpty();
+        boolean isBiWeeklyDay = ChronoUnit.DAYS.between(BIWEEKLY_REFERENCE, today) % 14 == 0;
+
+        if (!hasUrgentContent && !isBiWeeklyDay) {
+            System.out.println("📋 Application summary skipped: nothing urgent to report and not a bi-weekly day.");
+            return;
+        }
+
         List<Member> treasurers = memberRepository.findByMemberTypeIn(Set.of(MemberType.Treasurer));
 
         if (treasurers.isEmpty()) {
-            System.out.println("⚠️ Daily application summary skipped: no Treasurer members found.");
+            System.out.println("⚠️ Application summary skipped: no Treasurer members found.");
             return;
         }
 
         emailService.sendDailyApplicationSummaryEmail(
-                treasurers, todaysApplications, totalOpenApplications, closeDeadlineCounts);
+                treasurers, todaysApplications, totalOpenApplications, closeDeadlineCounts,
+                recentlyClosedGames, hasUrgentContent);
     }
 }

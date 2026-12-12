@@ -31,4 +31,7 @@ public interface GameRepository extends JpaRepository<Game, Long> {
             "AND g.deadline >= CURRENT_DATE AND g.deadline <= :cutoff " +
             "ORDER BY g.deadline ASC")
     List<Game> findGamesWithCloseDeadlines(@Param("cutoff") LocalDate cutoff);
+
+    @Query("SELECT g FROM Game g WHERE g.applicationsOpen = false AND g.deadline = :date ORDER BY g.matchDate ASC")
+    List<Game> findGamesClosedOn(@Param("date") LocalDate date);
 }

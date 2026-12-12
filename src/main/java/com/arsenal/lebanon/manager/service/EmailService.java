@@ -171,13 +171,36 @@ public class EmailService {
     public void sendDailyApplicationSummaryEmail(List<Member> treasurers,
                                                  List<Application> todaysApplications,
                                                  long totalOpenApplications,
-                                                 Map<Game, Long> closeDeadlineCounts) {
+                                                 Map<Game, Long> closeDeadlineCounts,
+                                                 List<Game> recentlyClosedGames,
+                                                 boolean isUrgent) {
         if (treasurers.isEmpty()) return;
 
         StringBuilder body = new StringBuilder();
 
+        if (!recentlyClosedGames.isEmpty()) {
+            body.append("Games Closed for Applications (auto-closed — deadline passed):\n");
+            for (Game game : recentlyClosedGames) {
+                body.append("  Arsenal vs ").append(game.getOpponent())
+                        .append(" (").append(game.getMatchDate()).append(")")
+                        .append(" — applications closed\n");
+            }
+            body.append("\n");
+        }
+
+        if (!closeDeadlineCounts.isEmpty()) {
+            body.append("⚠️ Upcoming Deadlines — Action May Be Required:\n");
+            for (var entry : closeDeadlineCounts.entrySet()) {
+                var game = entry.getKey();
+                long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), game.getDeadline());
+                body.append("  ").append(entry.getValue()).append(" pending application(s) for Arsenal vs ")
+                        .append(game.getOpponent())
+                        .append(" — deadline in ").append(daysLeft).append(" day(s)\n");
+            }
+            body.append("\n");
+        }
+
         body.append("New Applications Today:\n");
-        body.append("Games applied to today:\n");
         if (todaysApplications.isEmpty()) {
             body.append("  No new applications today.\n");
         } else {
@@ -189,22 +212,13 @@ public class EmailService {
             }
         }
 
-        body.append("\nTotal Open Applications: ").append(totalOpenApplications).append(" applications\n\n");
-
-        body.append("Applications with close deadlines:\n");
-        if (closeDeadlineCounts.isEmpty()) {
-            body.append("  None.\n");
-        } else {
-            for (var entry : closeDeadlineCounts.entrySet()) {
-                var game = entry.getKey();
-                long daysLeft = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), game.getDeadline());
-                body.append("  ").append(entry.getValue()).append(" application(s) for ")
-                        .append(game.getOpponent())
-                        .append(" — deadline in ").append(daysLeft).append(" day(s)\n");
-            }
-        }
+        body.append("\nTotal Open Applications: ").append(totalOpenApplications).append(" applications\n");
 
         body.append("\nUp the Arsenal! 🔴");
+
+        String subject = isUrgent
+                ? "⚠️ Application Summary — Action Required — " + LocalDate.now()
+                : "📋 Bi-Weekly Application Summary — " + LocalDate.now();
 
         String[] recipients = treasurers.stream().map(Member::getEmail).toArray(String[]::new);
 
@@ -212,7 +226,7 @@ public class EmailService {
         message.setFrom("the.arsenal.lebanon@gmail.com");
         message.setTo("the.arsenal.lebanon@gmail.com");
         message.setBcc(recipients);
-        message.setSubject("📋 Daily Application Summary — " + LocalDate.now());
+        message.setSubject(subject);
         message.setText(body.toString());
         mailSender.send(message);
     }
